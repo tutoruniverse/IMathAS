@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../round74.php';
 
 // graphing macros
 
@@ -596,7 +597,7 @@ function showplot($funcs) { //optional arguments:  $xmin,$xmax,$ymin,$ymax,label
                             $y = $yymin - .5 * ($ymax - $ymin);
                         }
                     }
-                    $ix = round(($x - $px) * ($iy - $py) / ($y - $py) + $px, $xrnd);
+                    $ix = round74(($x - $px) * ($iy - $py) / ($y - $py) + $px, $xrnd);
                     if ($lastl == 0) {
                         $pathstr .= "path([";
                     } else {
@@ -632,7 +633,7 @@ function showplot($funcs) { //optional arguments:  $xmin,$xmax,$ymin,$ymax,label
                             $py = $yymin - .5 * ($ymax - $ymin);
                         }
                     }
-                    $ix = round(($x - $px) * ($iy - $py) / ($y - $py) + $px, $xrnd);
+                    $ix = round74(($x - $px) * ($iy - $py) / ($y - $py) + $px, $xrnd);
                     if ($lastl == 0) {
                         $pathstr .= "path([";
                     } else {
@@ -815,6 +816,10 @@ function showplot($funcs) { //optional arguments:  $xmin,$xmax,$ymin,$ymax,label
         $function_names = [];
         foreach ($funcs as $f) {
             if ($f === '') continue;
+            if (is_array($f)) {
+                $function_names[] = ''; // PHP 7.4 result for a nested array
+                continue;
+            }
             $parts = explode(',', $f);
             foreach ($parts as &$part) {
                 if (substr($part, 0, 1) === '[') {
@@ -1089,10 +1094,11 @@ function addlabel($plot, $x, $y, $lbl, $color = "black", $loc = "", $angle = 0, 
         $outstr .= 'fontsize=' . floatval($size) . ';';
     }
     $outstr .= "text([$x,$y],\"$lbl\"";
-    if ($loc != "" || $angle != 0) {
+    $angleNum = is_string($angle) ? (float) $angle : $angle; // PHP 7.4 string-to-number comparison
+    if ($loc != "" || $angleNum != 0) {
         $outstr .= ",\"$loc\"";
     }
-    if ($angle != 0) {
+    if ($angleNum != 0) {
         $outstr .= ",\"$angle\"";
     }
     $outstr .= ');';
@@ -1126,6 +1132,14 @@ function adddrawcommand($plot, $cmd) {
         $end = $m[0];
     }
     return str_replace("' />", $cmd . $end, $plot);
+}
+
+function _mergeplots_extract_plot_func($embed) {
+    if (preg_match("/plot-func='([^']*)'/", $embed, $m)) {
+        $decoded = json_decode(base64_decode($m[1]), true);
+        return is_array($decoded) ? $decoded : [];
+    }
+    return [];
 }
 
 function _mergeplots_extract_json_str($embed) {
@@ -1176,6 +1190,14 @@ function mergeplots($plota) {
                     $newcmds = preg_replace('/^.*?initPicture\(.*?\);\s*(axes\(.*?\);)?(.*?)\'\s*\/>.*$/', '$2', $plotb);
                     $plota = str_replace("' />", trim($newcmds) . "' />", $plota);
                 }
+            }
+            // Merge plot-func attributes (independent of script format)
+            $pfA = _mergeplots_extract_plot_func($plota);
+            $pfB = _mergeplots_extract_plot_func($plotb);
+            if (!empty($pfB)) {
+                $merged = array_merge($pfA, $pfB);
+                $newVal = base64_encode(json_encode($merged));
+                $plota = preg_replace("/plot-func='[^']*'/", "plot-func='" . $newVal . "'", $plota);
             }
         }
     }
@@ -1266,9 +1288,9 @@ function addfractionaxislabels($plot, $step, $axis = "x") {
     }
     // suppress the default axis labels by changing the dx/dy to negative
     if ($axis === 'x') {
-        $plot = preg_replace('/axes\(.*?,/', 'axes(-1,', $plot);
+        $plot = preg_replace('/axes\(.*?,/', 'axes(-100,', $plot);
     } else if ($axis === 'y') {
-        $plot = preg_replace('/axes\((.*?),.*?,/', 'axes($1,-1,', $plot);
+        $plot = preg_replace('/axes\((.*?),.*?,/', 'axes($1,-100,', $plot);
     }
     return str_replace("' />", "$outst' />", $plot);
 }

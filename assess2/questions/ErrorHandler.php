@@ -25,6 +25,26 @@ class ErrorHandler
      * @param array $errcontext
      * @return bool
      */
+    /**
+     * PHP 8 raised these PHP 7.4 notices to warnings (and reworded some); PHP 8.3 added array_sum() and
+     * array_product() warnings for values 7.4 skipped silently. The question error handlers
+     * show warnings and ignore notices, so on PHP 8 such a warning must be ignored to keep 7.4 output.
+     * "A non-numeric value encountered" is listed because on PHP 8 it only comes from a leading-numeric
+     * string ("3abc"), which was the 7.4 notice "A non well formed numeric value encountered".
+     *
+     * Example: wasNoticeBeforePhp8('Undefined variable $x') === true (on PHP 8 only).
+     */
+    public static function wasNoticeBeforePhp8(int $errno, string $errstr): bool
+    {
+        if (PHP_MAJOR_VERSION < 8 || $errno !== E_WARNING) {
+            return false;
+        }
+        return (bool) preg_match('/^(Undefined variable \$|Undefined global variable \$|Undefined array key |'
+            . 'Undefined property: |Trying to access array offset on |Attempt to read property "|'
+            . 'Array to string conversion$|Uninitialized string offset |A non-numeric value encountered$|'
+            . 'array_sum\(\): Addition is not supported|array_product\(\): Multiplication is not supported)/', $errstr);
+    }
+
     public static function evalErrorHandler(int $errno, string $errstr, string $errfile,
                                             int $errline, array $errcontext = []): bool
     {
@@ -32,7 +52,7 @@ class ErrorHandler
         error_log(sprintf('Caught error by QuestionGenerator in %s in QSID %d:%s -- %s',
             $errfile, $GLOBALS['curqsetid'], $errline, $errstr));
 
-        if (extension_loaded('newrelic')) {
+        if (!empty($GLOBALS['CFG']['newrelic_log_question_errors']) && extension_loaded('newrelic')) {
             newrelic_add_custom_parameter('cur_qsid', $GLOBALS['curqsetid']);
             newrelic_notice_error($errno, $errstr, $errfile, $errline, $errcontext);
         }
@@ -57,7 +77,7 @@ class ErrorHandler
         error_log(sprintf('Caught exception by QuestionGenerator from %s in QSID %d:%s -- %s',
             $t->getFile(), $GLOBALS['curqsetid'], $t->getLine(), $t->getMessage()));
 
-        if (extension_loaded('newrelic')) {
+        if (!empty($GLOBALS['CFG']['newrelic_log_question_errors']) && extension_loaded('newrelic')) {
             newrelic_add_custom_parameter('cur_qsid', $GLOBALS['curqsetid']);
             newrelic_notice_error($t);
         }

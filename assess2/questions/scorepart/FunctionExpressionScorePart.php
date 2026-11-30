@@ -29,7 +29,7 @@ class FunctionExpressionScorePart implements ScorePart
         $multi = $this->scoreQuestionParams->getIsMultiPartQuestion();
         $partnum = $this->scoreQuestionParams->getQuestionPartNumber();
 
-        $defaultreltol = .0015;
+        $defaultreltol = .001;
 
         $optionkeys = ['answer', 'reltolerance', 'abstolerance', 'answerformat',
             'variables', 'domain', 'ansprompt', 'formatfeedbackon'];
@@ -42,8 +42,10 @@ class FunctionExpressionScorePart implements ScorePart
         }
         $requiretimes = getOptionVal($options, 'requiretimes', $multi, $partnum, 1);
 
+        $reltolerance = normalizeTolerance($reltolerance);
+        $abstolerance = normalizeTolerance($abstolerance);
         if ($reltolerance === '' && $abstolerance === '') { $reltolerance = $defaultreltol;}
- 
+
         $ansformats = array_map('trim',explode(',',$answerformat));
 
         if ($multi) { $qn = ($qn+1)*1000+$partnum; }
@@ -56,7 +58,7 @@ class FunctionExpressionScorePart implements ScorePart
             $givenans
         );
         $answer = normalizemathunicode($answer);
-        
+
         if (in_array('nosoln',$ansformats) || in_array('nosolninf',$ansformats)) {
             list($givenans, $answer) = scorenosolninf($qn, $givenans, $answer, $ansprompt);
         }
@@ -66,7 +68,7 @@ class FunctionExpressionScorePart implements ScorePart
         $correct = true;
 
         if (empty($variables)) { $variables = "x";}
-        list($variables, $tps, $flist) = numfuncGenerateTestpoints($variables, $domain);
+        list($variables, $tps, $flist, $fromto) = numfuncGenerateTestpoints($variables, $domain);
 
         $givenans = numfuncPrepForEval($givenans, $variables);
         $answer = numfuncPrepForEval($answer, $variables);
@@ -87,12 +89,13 @@ class FunctionExpressionScorePart implements ScorePart
             return $scorePartResult;
         }
 
-        if (!in_array('inequality',$ansformats) &&
+        if (!in_array('inequality',$ansformats) && !in_array('doubleinequality', $ansformats) &&
             (strpos($answer,'<')!==false || strpos($answer,'>')!==false || strpos($answer,'!=')!==false)
          ) {
             echo 'Your $answer contains an inequality sign, but you do not have $answerformat="inequality" set. This question probably will not work right.';
         } else if (!in_array('equation',$ansformats) &&
           !in_array('inequality',$ansformats) &&
+          !in_array('doubleinequality', $ansformats) &&
           strpos($answer,'=')!==false
         ) {
             echo 'Your $answer contains an equal sign, but you do not have $answerformat="equation" set. This question probably will not work right.';
@@ -108,6 +111,23 @@ class FunctionExpressionScorePart implements ScorePart
             $answer = rewritePlusMinus($answer);
             $givenans = rewritePlusMinus($givenans);
         }
+        if (in_array('doubleinequality', $ansformats)) {
+            if (!$isListAnswer) {
+                $ansformats[] = 'list';
+                $isListAnswer = true;
+            }
+            if (!in_array('inequality', $ansformats)) {
+                $ansformats[] = 'inequality';
+            }
+            $answer = preg_replace('/(.*?)(<=|>=|<|>)(.*?)(<=|>=|<|>)(.*?)/', '$1$2$3,$3$4$5', $answer);
+            $givenans = preg_replace_callback('/(.*?)(<=|>=|<|>)(.*?)(<=|>=|<|>)(.*?)/', function($m) {
+                if ($m[2][0] != $m[4][0]) { // non-matching directions: reject
+                    return '';
+                } else {
+                    return $m[1].$m[2].$m[3].','.$m[3].$m[4].$m[5];
+                }
+            }, $givenans);
+        }
 
         if ($isListAnswer) {
             $givenanslist = explode(',', $givenans);
@@ -116,6 +136,7 @@ class FunctionExpressionScorePart implements ScorePart
         }
 
         $givenanslistvals = array();
+        $givenanslistfuncs = array();
         $givenanslistineq = array();
         $givenanslistnormalized = array();
         $givenansused = array();
@@ -124,9 +145,9 @@ class FunctionExpressionScorePart implements ScorePart
             $givenansvals = array();
             if (in_array('inequality',$ansformats)) {
                 if (in_array('equation',$ansformats)) {
-                    preg_match('/(.*)(<=|>=|<|>|!=|=)(.*)/', $givenans, $matches);
+                    preg_match('/(.*?)(<=|>=|<|>|!=|=)(.*)/', $givenans, $matches);
                 } else {
-                    preg_match('/(.*)(<=|>=|<|>|!=)(.*)/', $givenans, $matches);
+                    preg_match('/(.*?)(<=|>=|<|>|!=)(.*)/', $givenans, $matches);
                 }
                 if (!empty($matches)) {
                     $toevalGivenans = $matches[3] . '-(' . $matches[1] . ')';
@@ -144,7 +165,6 @@ class FunctionExpressionScorePart implements ScorePart
             } else {
                 $toevalGivenans = $givenans;
             }
-
             $givenansfunc = parseMathQuiet($toevalGivenans, $vlist, [], $flist, true, $isComplex);
             if ($givenansfunc === false) { //parse error
                 continue;
@@ -157,6 +177,8 @@ class FunctionExpressionScorePart implements ScorePart
                 $givenansvals[] = $givenansfunc->evaluateQuiet($varvals);
             }
             $givenanslistvals[] = $givenansvals;
+            $givenanslistfuncs[] = $givenansfunc;
+
             if (isset($givenInequality)) {
                 $givenanslistineq[] = $givenInequality;
             }
@@ -210,15 +232,19 @@ class FunctionExpressionScorePart implements ScorePart
 
                 if (in_array('inequality',$ansformats)) {
                     if (in_array('equation',$ansformats)) {
-                        preg_match('/(.*)(<=|>=|<|>|!=|=)(.*)/', $answer, $matches);
+                        preg_match('/(.*?)(<=|>=|<|>|!=|=)(.*)/', $answer, $matches);
                     } else {
-                        preg_match('/(.*)(<=|>=|<|>|!=)(.*)/', $answer, $matches);
+                        preg_match('/(.*?)(<=|>=|<|>|!=)(.*)/', $answer, $matches);
                     }
-                    $answer = $matches[3] . '-(' . $matches[1] . ')';
-                    $answerInequality = $matches[2];
+                    if (isset($matches[3])) {
+                        $answer = $matches[3] . '-(' . $matches[1] . ')';
+                        $answerInequality = $matches[2];
+                    } else {
+                        $answerInequality = '='; // prevent error on invalid $answer
+                    }
                 } else if (in_array('equation',$ansformats)) {
                     $answer = preg_replace('/(.*)=(.*)/','$1-($2)',$answer);
-                } 
+                }
                 if ($answer == '') {
                     continue;
                 }
@@ -237,9 +263,38 @@ class FunctionExpressionScorePart implements ScorePart
                     $realans = $answerfunc->evaluateQuiet($varvals);
                     $realanstmp[] = $realans;
                 }
+
+                // When $answer is NaN at every test point, nothing gets compared and any answer would score full
+                // credit. Look for other points where $answer is defined, and compare there instead.
+                $fallbackpoints = [];
+                $fallbackrealvals = [];
+                if (count(array_filter($realanstmp, 'isNaN')) == count($realanstmp) && $flist === '') {
+                    $fallbackpoints = self::findDefinedTestpoints($answerfunc, $variables, $fromto);
+                    $fallbackrealvals = self::evaluateAt($answerfunc, $variables, $fallbackpoints);
+                }
+
                 foreach ($givenanslistvals as $gaidx => $givenansvals) {
                     if (isset($givenansused[$gaidx])) {
                         continue; // already used this givenans
+                    }
+
+                    $onfallbackpoints = false;
+                    $realvals = $realanstmp;
+                    if (count($fallbackpoints) > 0) {
+                        $fallbackgivenvals = self::evaluateAt($givenanslistfuncs[$gaidx], $variables, $fallbackpoints);
+                        $cntbothdefined = 0;
+                        foreach ($fallbackrealvals as $i => $v) {
+                            if (!isNaN($fallbackgivenvals[$i])) {
+                                $cntbothdefined++;
+                            }
+                        }
+                        // Too few shared points to judge: keep the regular points, where nothing is compared and
+                        // the answer is accepted as before. A rejection must always rest on a real value mismatch.
+                        if ($cntbothdefined >= 3) {
+                            $onfallbackpoints = true;
+                            $realvals = $fallbackrealvals;
+                            $givenansvals = $fallbackgivenvals;
+                        }
                     }
 
                     $givenansnormalized = $givenanslistnormalized[$gaidx] ?? '';
@@ -260,7 +315,7 @@ class FunctionExpressionScorePart implements ScorePart
                     $rollingreali = 0;
                     $rollingtotcnt = 0;
 
-                    foreach ($realanstmp as $i=>$realans) {
+                    foreach ($realvals as $i=>$realans) {
                         //echo "$answer, real: $realans, my: {$givenansvals[$i]},rel: ". (abs(10^16*$givenansvals[$i]-10^16*$realans))  ."<br/>";
                         if (isNaN($realans)) {
                             $cntnan++; continue;
@@ -272,7 +327,7 @@ class FunctionExpressionScorePart implements ScorePart
                                 $stunan++;
                                 continue;
                             }
-                
+
                             if ($isComplex) {
                                 if (abs($givenansvals[$i][0])<.0000001 && abs($givenansvals[$i][1])<.00000001) {
                                     if (abs($realans[0])<.0000001 && abs($realans[1])<.00000001) {
@@ -348,7 +403,7 @@ class FunctionExpressionScorePart implements ScorePart
                             } else if (abs($realans)<=.00000001 && is_numeric($givenansvals[$i]) && abs($givenansvals[$i])<=.00000001) {
                                 $cntbothzero++;
                             }
-                        } else if ($isComplex && in_array('toconst',$ansformats)) {
+                        } else if (in_array('toconst',$ansformats)) {
                             if (isNaN($givenansvals[$i])) {
                                 $stunan++;
                                 continue;
@@ -357,30 +412,39 @@ class FunctionExpressionScorePart implements ScorePart
                             $rollingreal[$rollingreali] = $realans;
                             $rollingstui = ($rollingstui+1)%2;
                             $rollingreali = ($rollingreali+1)%2;
-                            // want g2-g1 == r2-r1. 
+                            // want g2-g1 == r2-r1.
                             // This approach is simpler for complex than the meandiff approach
                             if (count($rollingstu)==2) {
-                                $v1 = [$rollingstu[1][0]-$rollingstu[0][0], $rollingstu[1][1]-$rollingstu[0][1]];
-                                $v2 = [$rollingreal[1][0]-$rollingreal[0][0], $rollingreal[1][1]-$rollingreal[0][1]];
-                                for ($ci=0;$ci<2;$ci++) {
+                                if ($isComplex) {
+                                    $v1 = [$rollingstu[1][0]-$rollingstu[0][0], $rollingstu[1][1]-$rollingstu[0][1]];
+                                    $v2 = [$rollingreal[1][0]-$rollingreal[0][0], $rollingreal[1][1]-$rollingreal[0][1]];
+                                    for ($ci=0;$ci<2;$ci++) {
+                                        // TODO: these tolerances may not make sense in this context
+                                        if ($abstolerance !== '') {
+                                            if (abs($v2[$ci] - $v1[$ci]) > $abstolerance+1E-12) { $correct = false; break 2;}
+                                        } else {
+                                            if ((abs($v2[$ci] - $v1[$ci])/(max(abs($v1[$ci]),abs($v2[$ci]))+.0001) > $reltolerance+1E-12)) {$correct = false; break 2;}
+                                        }
+                                    }
+                                } else {
+                                    $v1 = $rollingstu[1]-$rollingstu[0];
+                                    $v2 = $rollingreal[1]-$rollingreal[0];
                                     // TODO: these tolerances may not make sense in this context
                                     if ($abstolerance !== '') {
-                                        if (abs($v2[$ci] - $v1[$ci]) > $abstolerance+1E-12) { $correct = false; break 2;}
+                                        if (abs($v2 - $v1) > $abstolerance+1E-12) { $correct = false; break 2;}
                                     } else {
-                                        if ((abs($v2[$ci] - $v1[$ci])/(max(abs($v1[$ci]),abs($v2[$ci]))+.0001) > $reltolerance+1E-12)) {$correct = false; break 2;}
+                                        if ((abs($v2 - $v1)/(max(abs($v1),abs($v2))+.0001) > $reltolerance+1E-12)) {$correct = false; break 2;}
                                     }
                                 }
                             }
+                        /* // old toconst method; had issues with large numbers
                         } else if (in_array('toconst',$ansformats)) {
                             if (isNaN($givenansvals[$i])) {
                                 $stunan++;
                             } else {
                                 $diffs[] = $givenansvals[$i] - $realans;
-                                $realanss[] = $realans;
-                                $ysqr = $realans*$realans;
-                                $ysqrtot += 1/($ysqr+.0001);
-                                $reldifftot += ($givenansvals[$i] - $realans)/($ysqr+.0001);
                             }
+                        */
                         } else if ($isComplex) { // compare complex points
                             if (!is_array($givenansvals[$i])) {
                                 $stunan++;
@@ -402,13 +466,15 @@ class FunctionExpressionScorePart implements ScorePart
                         }
                     }
 
-                    if ($cntnan==20 && isset($GLOBALS['teacherid'])) {
-                        echo _('Debug info: function evaled to Not-a-number at all test points.  Check $domain');
+                    if ($cntnan==20) {
+                        echo _('Debug info: $answer function evaled to Not-a-number at all test points.  Check $domain');
                     }
-                    if ($stunan>1) { //if more than 1 student NaN response
+                    // On fallback points a student NaN is not held against the answer: it may be an equivalent
+                    // form with a smaller domain, and these points were picked only because $answer is defined there.
+                    if ($stunan>1 && !$onfallbackpoints) { //if more than 1 student NaN response
                         $correct = false; continue;
                     }
-    
+
                     if (in_array('scalarmult',$ansformats) && in_array('toconst',$ansformats)) {
                         // nothing to do; just need to catch combo and check for zeros
                         if ($cntbothzero>18) {
@@ -447,26 +513,27 @@ class FunctionExpressionScorePart implements ScorePart
                         } else {
                             $correct = false;
                         }
-                    } else if (!$isComplex && in_array('toconst',$ansformats) && count($diffs)>0) {
-                        if ($abstolerance !== '') {
-                            //if abs, use mean diff - will minimize error in abs diffs
-                            $meandiff = array_sum($diffs)/count($diffs);
-                        } else {
-                            //if relative tol, use meandiff to minimize relative error
-                            $meandiff = $reldifftot/$ysqrtot;
-                        }
-                        if (is_nan($meandiff)) {
-                            $correct=false; continue;
-                        }
-                        for ($i=0; $i<count($diffs); $i++) {
-                            if ($abstolerance !== '') {
-                                if (abs($diffs[$i]-$meandiff) > $abstolerance+1E-12) {$correct = false; break;}
+                    }
+                    /* // old toconst method
+
+                     else if (!$isComplex && in_array('toconst',$ansformats) && count($diffs)>0) {
+                       
+                        $meandiff = array_sum($diffs)/count($diffs);
+                        // do same comparison as for regular funcs, but subtracting meandiff
+                        foreach ($realanstmp as $i=>$realans) {
+                            if (isNaN($realans)) {
+                                continue;
+                            }
+                            if (isNaN($givenansvals[$i])) {
+                                continue;
+                            } else if ($abstolerance !== '') {
+                                if (abs($givenansvals[$i]-$meandiff-$realans) > $abstolerance+1E-12) { $correct = false; break;}
                             } else {
-                                //if ((abs($diffs[$i]-$meandiff)/(abs($meandiff)+0.0001) > $reltolerance-1E-12)) {$correct = false; break;}
-                                if ((abs($diffs[$i]-$meandiff)/(abs($realanss[$i])+0.0001) > $reltolerance+1E-12)) {$correct = false; break;}
+                                if ((abs($givenansvals[$i]-$meandiff-$realans)/(abs($realans)+.0001) > $reltolerance+1E-12)) {$correct = false; break;}
                             }
                         }
                     }
+                    */
      
                     if ($correct == true) {
                         //test for correct format, if specified
@@ -481,14 +548,14 @@ class FunctionExpressionScorePart implements ScorePart
                                 continue;
                             }
                         }
-                        $correctscores[] = $partialpts[$ansidx];
+                        $correctscores[] = $partialpts[$ansidx] ?? 1;
                         $givenansused[$gaidx] = 1;
                         continue 3; // skip to next answer list entry
                     }
                 }
             }
         }
-    
+
         if ($isListAnswer) {
             $score = array_sum($correctscores)/count($answerlist);
             if (count($givenanslist) > count($answerlist)) {
@@ -506,10 +573,86 @@ class FunctionExpressionScorePart implements ScorePart
         $scorePartResult->setRawScore(0);
         return $scorePartResult;
     }
+
+    /**
+     * Find up to 20 points where $func is defined (not NaN), for when every regular test point gave NaN.
+     * Samples uniformly inside the domain first, then inside the domain widened on each side by 1, 4 and 16 times
+     * its width, and returns the points of the first pass that finds any. Widening step by step keeps the points
+     * close to the domain: far away, one dominant term can hide a wrong lower-order term inside the tolerance.
+     * A variable whose domain is a single value keeps that value.
+     *
+     * @param object $func       parsed function from parseMathQuiet()
+     * @param array  $variables  variable names, as returned by numfuncGenerateTestpoints()
+     * @param array  $fromto     [min, max, isInteger] per variable, as returned by numfuncGenerateTestpoints()
+     * @return array points, each a list of values in $variables order; empty if none found
+     *
+     * Example: for sqrt(x-6) with domain 0,5 the first pass finds nothing and the second (-5..10) returns
+     * points with x > 6.
+     */
+    private static function findDefinedTestpoints($func, array $variables, array $fromto): array
+    {
+        $maxtriesperpass = 1000;
+        $passes = [];
+        foreach ([0, 1, 4, 16] as $widen) {
+            $passes[] = array_map(function ($ft) use ($widen) {
+                $w = ($ft[1] - $ft[0]) * $widen;
+                return [$ft[0] - $w, $ft[1] + $w, $ft[2]];
+            }, $fromto);
+        }
+        foreach ($passes as $bounds) {
+            $points = [];
+            for ($try = 0; $try < $maxtriesperpass && count($points) < 20; $try++) {
+                $point = [];
+                foreach ($bounds as $ft) {
+                    if (!empty($ft[2])) {
+                        $point[] = rand((int)ceil($ft[0]), (int)floor($ft[1]));
+                    } else {
+                        $point[] = $ft[0] + ($ft[1] - $ft[0]) * rand(0, 1000000) / 1000000;
+                    }
+                }
+                if (!isNaN(self::evaluateAt($func, $variables, [$point])[0])) {
+                    $points[] = $point;
+                }
+            }
+            if (count($points) > 0) {
+                return $points;
+            }
+        }
+        return [];
+    }
+
+    /**
+     * Evaluate $func at each point.
+     *
+     * @param object $func       parsed function from parseMathQuiet()
+     * @param array  $variables  variable names, in the same order as the values of each point
+     * @param array  $points     list of points, each a list of values
+     * @return array one value per point (NaN, INF or a complex pair are passed through as evaluateQuiet() returns them)
+     *
+     * Example: evaluateAt(parseMathQuiet('x+y', 'x,y'), ['x', 'y'], [[1, 2]]) returns [3]
+     */
+    private static function evaluateAt($func, array $variables, array $points): array
+    {
+        $vals = [];
+        $oblevel = ob_get_level();
+        foreach ($points as $point) {
+            $varvals = [];
+            foreach ($variables as $j => $v) {
+                $varvals[$v] = $point[$j];
+            }
+            $vals[] = $func->evaluateQuiet($varvals);
+            // evaluateQuiet() leaves its output buffer open when evaluate() throws (mathparser.php). Close the
+            // ones left here, or the thousands of evaluations of findDefinedTestpoints() exhaust memory.
+            while (ob_get_level() > $oblevel) {
+                ob_end_clean();
+            }
+        }
+        return $vals;
+    }
 }
 
 /*
-Some possible replacement code for the future, not done yet.  Replaces toconst and scalarmult 
+Some possible replacement code for the future, not done yet.  Replaces toconst and scalarmult
 handling with simpler approach, though it impacts tolerances so needs more testing
 
 foreach ($realanstmp as $i=>$realans) {

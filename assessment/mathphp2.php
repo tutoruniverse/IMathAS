@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/round74.php';
 
 //IMathAS:  ASCIIMath to PHP conversion
 //(c) 2009 David Lippman
@@ -269,6 +270,9 @@ function mathphptokenize($str,$vars,$ignorestrings) {
 						$out = 'log10';
 					} else if ($out=='ln') {
 						$out = 'log';
+					} else if ($out=='round') {
+						// PHP 8.4 round() dropped pre-rounding; round74() keeps the PHP 7.4 result.
+						$out = 'round74';
 					} else if ($out=='rand') {
 						$out = '$GLOBALS[\'RND\']->rand';
 					} else {
@@ -431,7 +435,7 @@ function mathphptokenize($str,$vars,$ignorestrings) {
 			}
 			if ($j==$len) {
 				$i = $j;
-				if (isset($GLOBALS['teacherid'])) {
+				if (!empty($GLOBALS['inQuestionTesting'])) {
 					echo _('unmatched parens/brackets - likely will cause an error');
 				}
 			} else {
@@ -564,7 +568,9 @@ function coth($x) {
 }
 */
 function root($n,$x) {
-	if ($n%2==0 && $x<0) { //if even root and negative base
+	if (floor($n) != $n) { 
+		return safepow($x, 1/$n);
+	} else if ($n%2==0 && $x<0) { //if even root and negative base
 		return sqrt(-1);
 	} else if ($x<0) { //odd root of negative base - negative result
 		return -1*exp(1/$n*log(abs($x)));

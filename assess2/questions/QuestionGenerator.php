@@ -102,17 +102,22 @@ class QuestionGenerator
             (time() - $question->getQuestionLastMod()) > 10000
         ) {
             // only log if hasn't been edited in a few hours
-            $query = 'INSERT INTO imas_questionerrors (qsetid, seed, scored, etime, error)
-                VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE etime=VALUES(etime),error=VALUES(error)';
+            $errortolog = implode('; ', $question->getErrors()) . 
+                    ((count($question->getErrors())>0 && count($this->silenterrors)>0) ? '; ' : '') . 
+                    implode('; ', $this->silenterrors);
+            
+            $qdata = $this->questionParams->getQuestionData();
+
+            $query = 'INSERT INTO imas_questionerrorlog (qsetid, seed, etime, ehash, error, ownerid)
+                VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE etime=VALUES(etime)';
             $stm = $this->dbh->prepare($query);
             $stm->execute([
                 $this->questionParams->getDbQuestionSetId(),
                 $this->questionParams->getQuestionSeed(),
-                0,
                 time(),
-                implode('; ', $question->getErrors()) . 
-                    ((count($question->getErrors())>0 && count($this->silenterrors)>0) ? '; ' : '') . 
-                    implode('; ', $this->silenterrors)
+                md5($errortolog),
+                $errortolog,
+                $qdata['ownerid']
             ]);
         }
 
@@ -205,6 +210,9 @@ class QuestionGenerator
     public function evalErrorHandler(int $errno, string $errstr, string $errfile,
                                      int $errline, array $errcontext = []): bool
     {
+        if (ErrorHandler::wasNoticeBeforePhp8($errno, $errstr)) {
+            return true; // a PHP 7.4 notice: ignored there, so ignored here
+        }
         if ($errstr == 'Trying to access array offset on value of type null') {
             $errstr = 'Trying to access array offset of undefined variable';
         }

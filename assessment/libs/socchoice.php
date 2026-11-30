@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../round74.php';
 //a collection of social choice routines
 //
 //Version 1.0 Sept 27, 2012
@@ -45,7 +46,7 @@ function apportion($pop, $seats, $method, $md = 0) {
 			} else if ($method=='adams') {
 				$chopped[$s] = ceil($p/$moddiv);
 			} else if ($method=='webster') {
-				$chopped[$s] = round($p/$moddiv);
+				$chopped[$s] = round74($p/$moddiv);
 			}
 		}
 		return $chopped;
@@ -173,7 +174,7 @@ function apportion_info($pop, $seats, $method) {
 	} else if ($method=='webster') {
 		$tolowerdown = array();
 		foreach ($quotas as $s=>$q) {
-			$luq[$s] = round($q);
+			$luq[$s] = round74($q);
 			//calculate divisor needed to lower to next whole value
 		}
 		$toadd = $seats - array_sum($luq);
@@ -207,11 +208,11 @@ function apportion_info($pop, $seats, $method) {
 		//seats would add $toadd+1 additional seats, so the method fails.
 		if ($toadd==0) {
 			$minq = min($tochange);
-			$outdiv = '('.$maxq.','.$minq.')';
+			$outdiv = '('.$maxq.','.$minq.']';
 		} else if ($moddivs[$toadd-1]==$moddivs[$toadd]) {
 			$outdiv = "fail";
 		} else {
-			$outdiv = '('.min($moddivs[$toadd-1],$moddivs[$toadd]).','.max($moddivs[$toadd-1],$moddivs[$toadd]).')';
+			$outdiv = '('.min($moddivs[$toadd-1],$moddivs[$toadd]).','.max($moddivs[$toadd-1],$moddivs[$toadd]).']';
 		}
 	} else if ($method=='huntington') {
 		foreach ($quotas as $s=>$q) {
@@ -237,7 +238,7 @@ function apportion_info($pop, $seats, $method) {
 			foreach ($quotas as $s=>$q) {
 				if (floor($q)==0) {continue;}
 				for ($i=0;$i<min(floor($q),2);$i++) {
-                    $newq = $pop[$s]/(sqrt((floor($q)-$i)*(floor($q)-$i+1))-.000001); //what to get it under GM?
+                    $newq = $pop[$s]/(sqrt((floor($q)-$i)*(floor($q)-$i+1)) - 1e-8); //what to get it under GM?
 					if ($newq>$divisor) {
 						$tochange[] = $newq; 
 					}
@@ -250,7 +251,7 @@ function apportion_info($pop, $seats, $method) {
 			foreach ($quotas as $s=>$q) {
 				if (floor($q)==0) {continue;}
 				for ($i=0;$i<min(floor($q),4);$i++) {
-					 $newq = $pop[$s]/(sqrt((floor($q)+$i)*(floor($q)+$i+1))+.000001); //what to get it over GM?
+					 $newq = $pop[$s]/(sqrt((floor($q)+$i)*(floor($q)+$i+1)) + 1e-8); //what to get it over GM?
 					 if ($newq<$divisor) {
 					 	 $tochange[] = $newq;
 					 }
@@ -263,7 +264,7 @@ function apportion_info($pop, $seats, $method) {
 			foreach ($quotas as $s=>$q) {
 				if (floor($q)==0) {continue;}
 				for ($i=0;$i<min(floor($q),4);$i++) {
-					$newq = $pop[$s]/(sqrt((floor($q)-$i)*(floor($q)-$i+1))-.0001); //what to get it under GM?
+					$newq = $pop[$s]/(sqrt((floor($q)-$i)*(floor($q)-$i+1))-1e-8); //what to get it under GM?
 					if ($newq>$divisor) {
 						$tochange[] = $newq; 
 					}

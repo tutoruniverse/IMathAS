@@ -6,6 +6,8 @@ require_once __DIR__ . '/../../assess2/questions/answerboxhelpers.php';
 require_once __DIR__ . '/../../assessment/macros/parsers.php';
 require_once __DIR__ . '/../../assessment/macros/format.php';
 require_once __DIR__ . '/../../assessment/macros/math.php';
+require_once __DIR__ . '/../../assessment/macros/helpers.php';
+require_once __DIR__ . '/../../assessment/mathparser.php';
 require_once __DIR__ . '/../../assess2/selftest/CorrectInputBuilder.php';
 
 use IMathAS\assess2\selftest\CorrectInputBuilder;
@@ -112,9 +114,18 @@ final class CorrectInputBuilderTest extends TestCase
         $this->assertSame([['qn27' => '3x'], ['qn27' => '3 x']], $built['candidates']);
     }
 
-    public function testManuallyGradedAndDrawnAnswersAreSkipped()
+    public function testDrawPartsAreBuiltAsADrawingForTheirOwnKey()
     {
-        foreach (['draw', 'file', 'conditional'] as $anstype) {
+        $vars = ['answers' => [1 => 'x=3'], 'answerformat' => [1 => 'twopoint'], 'grid' => [1 => '-6,6,-6,6'],
+            'snaptogrid' => [1 => 1]];
+        $built = CorrectInputBuilder::forPart('draw', $vars, true, 1, 28001, null, '');
+        $this->assertNull($built['skip']);
+        $this->assertSame([['qn28001' => ';;;;;;(5,221,149,221,125);;']], $built['candidates']);
+    }
+
+    public function testManuallyGradedAnswersAreSkipped()
+    {
+        foreach (['file', 'conditional'] as $anstype) {
             $built = CorrectInputBuilder::forPart($anstype, [], false, 0, 27, null, '');
             $this->assertNotNull($built['skip'], $anstype);
         }

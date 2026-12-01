@@ -16,8 +16,8 @@ use IMathAS\assess2\questions\models\ScoreQuestionParams;
  *   run($template, $seeds, $checkScoring) returns ['ok' => bool, 'results' => list<SeedResult>] where
  *   SeedResult = ['seed', 'ok', 'render_errors', 'warnings', 'score_errors', 'raw', 'skipped_parts', 'ms'].
  *   A seed fails on any render or score error that is not a PHP warning/notice, and, when $checkScoring,
- *   on any part that does not score 1 (> .98) for its correct answer. Skipped parts (drawings, manual
- *   grading) never fail. Warnings are reported and never fail.
+ *   on any part that does not score 1 (> .98) for its correct answer. Skipped parts (a drawing element that
+ *   cannot be drawn, manual grading) never fail. Warnings are reported and never fail.
  *   $template: ['qtype' => string, 'control' => string, 'qtext' => string, 'solution' => string].
  *
  * Example:

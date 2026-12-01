@@ -2,6 +2,8 @@
 
 namespace IMathAS\assess2\selftest;
 
+require_once __DIR__ . '/DrawAnswerBuilder.php';
+
 /**
  * Builds the inputs a student would submit to answer one question part correctly.
  *
@@ -9,8 +11,9 @@ namespace IMathAS\assess2\selftest;
  *   forPart() returns ['candidates' => list<array<string,mixed>>, 'skip' => ?string].
  *   Each candidate is a set of POST fields (key => value) that answers the part correctly, best first;
  *   the caller scores the first one and falls back to the next only if it does not score 1.
- *   'skip' is a reason when the answer type cannot be answered automatically (drawings, manual grading);
- *   then 'candidates' is empty and the part must not count as a failure.
+ *   'skip' is a reason when the answer type cannot be answered automatically (a drawing element that
+ *   DrawAnswerBuilder cannot draw, manual grading); then 'candidates' is empty and the part must not count
+ *   as a failure. Draw parts are built by DrawAnswerBuilder.
  *   An empty 'candidates' with no 'skip' means the correct answer could not be located, e.g. a choices
  *   $answer that is not one of the displayed options: the part then scores 0, which is the finding.
  *
@@ -40,7 +43,7 @@ final class CorrectInputBuilder
 
         switch ($anstype) {
             case 'draw':
-                return self::skip('drawing answers cannot be generated automatically');
+                return DrawAnswerBuilder::forPart($vars, $multi, $partnum, $key);
             case 'conditional':
                 return self::skip('conditional questions check answers with their own code');
             case 'file':

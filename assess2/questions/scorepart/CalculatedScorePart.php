@@ -301,6 +301,11 @@ class CalculatedScorePart implements ScorePart
                         $gaarr[] = $tmp[$i];
                         $numvalarr[] = $tmpnumval[$i];
                     }
+                } else {
+                    // oo, -oo, DNE: PHP 8 sorts these strings after the numbers, so they must be kept here too
+                    // (PHP 7.4 sorted them as 0, and still dropped them after a negative number).
+                    $gaarr[] = $tmp[$i];
+                    $numvalarr[] = $tmpnumval[$i];
                 }
                 $lastval = $v;
             }

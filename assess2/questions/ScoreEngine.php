@@ -730,6 +730,8 @@ class ScoreEngine
             }
 
             $raw[$partnum] = 0;
+            // A part that throws must not keep the previous part's result (it took that part's score).
+            $scorePartResult = null;
             try {
                 $scorePart = ScorePartFactory::getScorePart($scoreQuestionParams);
                 $scorePartResult = $scorePart->getResult();

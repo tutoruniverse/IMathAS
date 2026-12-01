@@ -19,6 +19,22 @@ class DrawingScorePart implements ScorePart
         return $this->functionAnswers;
     }
 
+    /**
+     * Adds the LLM description of one drawn element, built by a fans_* helper from convert_ans_to_str.php.
+     * The description is not part of scoring, so a helper that throws (PHP 8 raises DivisionByZeroError on
+     * a degenerate shape) only drops that element's description and never changes the score.
+     *
+     * Example: $this->addFunctionAnswer(fn() => fans_lines($x1, $y1, $x2, $y2, $pixtox, $pixtoy));
+     */
+    private function addFunctionAnswer(callable $describe): void
+    {
+        try {
+            $this->functionAnswers[] = $describe();
+        } catch (\Throwable $t) {
+            // no description for this element; the score does not depend on it
+        }
+    }
+
     public function __construct(ScoreQuestionParams $scoreQuestionParams)
     {
         $this->scoreQuestionParams = $scoreQuestionParams;
@@ -219,12 +235,14 @@ class DrawingScorePart implements ScorePart
                     $line = array_values($line);
                 }
 
-                $temp = "";
-                for($i = 0; $i < count($line) - 1; $i++){
-                    //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                    $temp .= implode("",fans_polygons($line[$i][0],$line[$i][1],$line[$i+1][0],$line[$i+1][1],$answerformat[0], $pixtox, $pixtoy));
-                }
-                $this->functionAnswers[] = array($temp);
+                //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
+                $this->addFunctionAnswer(function () use ($line, $answerformat, $pixtox, $pixtoy) {
+                    $temp = "";
+                    for($i = 0; $i < count($line) - 1; $i++){
+                        $temp .= implode("",fans_polygons($line[$i][0],$line[$i][1],$line[$i+1][0],$line[$i+1][1],$answerformat[0], $pixtox, $pixtoy));
+                    }
+                    return array($temp);
+                });
 
                 if ($isclosed && ($line[0][0]-$line[count($line)-1][0])*($line[0][0]-$line[count($line)-1][0]) + ($line[0][1]-$line[count($line)-1][1])*($line[0][1]-$line[count($line)-1][1]) <=25*max(1,$reltolerance)) {
                     array_pop($line);
@@ -822,21 +840,21 @@ class DrawingScorePart implements ScorePart
                             }
                         }
                         //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                        $this->functionAnswers[] = fans_lines($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy);
+                        $this->addFunctionAnswer(fn() => fans_lines($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy));
 
                     } else if ($pts[0]==5.2) {
                         //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                        $this->functionAnswers[] = fans_vecs($pts[1],$pts[2],$pts[3],$pts[4],'r', $pixtox, $pixtoy);
+                        $this->addFunctionAnswer(fn() => fans_vecs($pts[1],$pts[2],$pts[3],$pts[4],'r', $pixtox, $pixtoy));
                             
                         $vecs[] = array($pts[1],$pts[2],$pts[3],$pts[4],'r');
                     } else if ($pts[0]==5.3) {
                         //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                        $this->functionAnswers[] = fans_vecs($pts[1],$pts[2],$pts[3],$pts[4],'ls', $pixtox, $pixtoy);
+                        $this->addFunctionAnswer(fn() => fans_vecs($pts[1],$pts[2],$pts[3],$pts[4],'ls', $pixtox, $pixtoy));
                             
                         $vecs[] = array($pts[1],$pts[2],$pts[3],$pts[4],'ls');
                     } else if ($pts[0]==5.4) {
                         //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                        $this->functionAnswers[] = fans_vecs($pts[1],$pts[2],$pts[3],$pts[4],'v', $pixtox, $pixtoy);
+                        $this->addFunctionAnswer(fn() => fans_vecs($pts[1],$pts[2],$pts[3],$pts[4],'v', $pixtox, $pixtoy));
                             
                         $vecs[] = array($pts[1],$pts[2],$pts[3],$pts[4],'v');
                     } else if ($pts[0]==6 || $pts[0] == 6.2) {
@@ -857,7 +875,7 @@ class DrawingScorePart implements ScorePart
                             $x = $pts[1]+sign($a)*sqrt(abs(20/$a));
 
                             //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                            $this->functionAnswers[] = fans_parabs($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy, $pts[0] == 6.2);
+                            $this->addFunctionAnswer(fn() => fans_parabs($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy, $pts[0] == 6.2));
                             
                             $parabs[] = array($pts[1],$pts[2],$y,$x,$leftrightdir);
                         }
@@ -871,7 +889,7 @@ class DrawingScorePart implements ScorePart
                             $y = $pts[2]+sign($a)*sqrt(abs(20/$a));
 
                             //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                            $this->functionAnswers[] = fans_hparabs($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy);
+                            $this->addFunctionAnswer(fn() => fans_hparabs($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy));
                             
                             $hparabs[] = array($pts[1],$pts[2],$y,$x);
                         }
@@ -889,7 +907,7 @@ class DrawingScorePart implements ScorePart
                             $x = $h+sign($a)*sqrt(abs(20/$a));
 
                             //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                            $this->functionAnswers[] = fans_parabs($h, $k, $x, $y, $pixtox, $pixtoy);
+                            $this->addFunctionAnswer(fn() => fans_parabs($h, $k, $x, $y, $pixtox, $pixtoy));
 
                             $parabs[] = array($h,$k,$y,$x,$leftrightdir);
                         }
@@ -902,7 +920,7 @@ class DrawingScorePart implements ScorePart
                             $secyp = $stretch*sqrt($flip*($secxp - $pts[1]))+($pts[2]);
 
                             //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                            $this->functionAnswers[] = fans_sqrts($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy);
+                            $this->addFunctionAnswer(fn() => fans_sqrts($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy));
                             
                             $sqrts[] = array($pts[1],$pts[2],$secyp,$flip);
                         }
@@ -915,7 +933,7 @@ class DrawingScorePart implements ScorePart
                             $a = safepow($pts[4]-$pts[2], 1/3)/($pts[3]-$pts[1]);
 
                             //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                            $this->functionAnswers[] = fans_cubics($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy);
+                            $this->addFunctionAnswer(fn() => fans_cubics($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy));
                             
                             $cubics[] = array($pts[1],$pts[2], $a);
                         }
@@ -927,14 +945,14 @@ class DrawingScorePart implements ScorePart
                             $a = safepow($pts[4]-$pts[2],3)/($pts[3]-$pts[1]);
 
                             //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                            $this->functionAnswers[] = fans_cuberoots($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy);
+                            $this->addFunctionAnswer(fn() => fans_cuberoots($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy));
                             
                             $cuberoots[] = array($pts[1],$pts[2],$a);
                         }
                     } else if ($pts[0]==7) {
                         //circle
                         //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                        $this->functionAnswers[] = fans_circs($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy);
+                        $this->addFunctionAnswer(fn() => fans_circs($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy));
 
                         $dx = abs($pts[3]-$pts[1])/$pixelsperx;
                         $dy = abs($pts[4]-$pts[2])/$pixelspery;
@@ -943,21 +961,21 @@ class DrawingScorePart implements ScorePart
                     } else if ($pts[0]==7.2) {
                         //ellipse
                         //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                        $this->functionAnswers[] = fans_ellipses($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy);
+                        $this->addFunctionAnswer(fn() => fans_ellipses($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy));
 
                         $ellipses[] = array($pts[1],$pts[2],abs($pts[3]-$pts[1]),abs($pts[4]-$pts[2]));
                     } else if ($pts[0]==7.4) {
                         //vert hyperbola
 
                         //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                        $this->functionAnswers[] = fans_vhyperbolas($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy);
+                        $this->addFunctionAnswer(fn() => fans_vhyperbolas($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy));
 
                         $hyperbolas[] = array($pts[1],$pts[2],abs($pts[3]-$pts[1]),abs($pts[4]-$pts[2]),'vert');
                     } else if ($pts[0]==7.5) {
                         //horiz hyperbola
 
                         //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                        $this->functionAnswers[] = fans_hhyperbolas($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy);
+                        $this->addFunctionAnswer(fn() => fans_hhyperbolas($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy));
 
                         $hyperbolas[] = array($pts[1],$pts[2],abs($pts[3]-$pts[1]),abs($pts[4]-$pts[2]),'horiz');
                     } else if ($pts[0]==8) {
@@ -975,7 +993,7 @@ class DrawingScorePart implements ScorePart
                             }
                         }
                         //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                        $this->functionAnswers[] = fans_abs($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy);
+                        $this->addFunctionAnswer(fn() => fans_abs($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy));
 
                         $abs[] = array($pts[1],$pts[2], $slope);
                     } else if ($pts[0]==8.3 || $pts[0]==8.5) {
@@ -1003,11 +1021,11 @@ class DrawingScorePart implements ScorePart
                             //$exps[] = array($str,$base);
                             //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
                             if ($pts[0]==8.5) {
-                                $this->functionAnswers[] = fans_exps($pts[1],$pts[2],$pts[3],$pts[4],$pts[5],$pts[6],$pts[0], $xop, $yop, $pixtox, $pixtoy);
+                                $this->addFunctionAnswer(fn() => fans_exps($pts[1],$pts[2],$pts[3],$pts[4],$pts[5],$pts[6],$pts[0], $xop, $yop, $pixtox, $pixtoy));
                             }
                             else {
                                 //Does not use $pts[5] ans $pts[6]
-                                $this->functionAnswers[] = fans_exps($pts[1],$pts[2],$pts[3],$pts[4],0,0,$pts[0], $xop, $yop, $pixtox, $pixtoy);
+                                $this->addFunctionAnswer(fn() => fans_exps($pts[1],$pts[2],$pts[3],$pts[4],0,0,$pts[0], $xop, $yop, $pixtox, $pixtoy));
                             }
                             $exps[] = array($Lx1p-$xop, $adjy1, $Lx2p-$xop, $adjy2, $base, $horizasy);
                         }
@@ -1035,11 +1053,11 @@ class DrawingScorePart implements ScorePart
 
                             //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
                             if ($pts[0]==8.6) {
-                                $this->functionAnswers[] = fans_logs($pts[1],$pts[2],$pts[3],$pts[4],$pts[5],$pts[6],$pts[0], $xop, $yop, $pixtox, $pixtoy);
+                                $this->addFunctionAnswer(fn() => fans_logs($pts[1],$pts[2],$pts[3],$pts[4],$pts[5],$pts[6],$pts[0], $xop, $yop, $pixtox, $pixtoy));
                             }
                             else {
                                 //Does not use $pts[5] ans $pts[6]
-                                $this->functionAnswers[] = fans_logs($pts[1],$pts[2],$pts[3],$pts[4],0,0,$pts[0], $xop, $yop, $pixtox, $pixtoy);
+                                $this->addFunctionAnswer(fn() => fans_logs($pts[1],$pts[2],$pts[3],$pts[4],0,0,$pts[0], $xop, $yop, $pixtox, $pixtoy));
                             }
 
                             $logs[] = array($Ly1p-$yop, $adjx1, $Ly2p-$yop, $adjx2, $base, $vertasy);
@@ -1050,17 +1068,17 @@ class DrawingScorePart implements ScorePart
                             $yp = $pts[2]+(($stretch>0)?1:-1)*sqrt(abs($stretch));
                             
                             //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                            $this->functionAnswers[] = fans_rats($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy);
+                            $this->addFunctionAnswer(fn() => fans_rats($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy));
 
                             $rats[] = array($pts[1],$pts[2],$yp);
                         }
                     } else if ($pts[0]==9 || $pts[0]==9.1) {
                         if ($pts[0]==9.1) { // sine, convert to cos points for scoring
-                            $this->functionAnswers[] = fans_sins($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy);
+                            $this->addFunctionAnswer(fn() => fans_sins($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy));
                             $pts[1] -= ($pts[3] - $pts[1]);
                             $pts[2] -= ($pts[4] - $pts[2]);
                         } else {
-                            $this->functionAnswers[] = fans_coss($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy);
+                            $this->addFunctionAnswer(fn() => fans_coss($pts[1],$pts[2],$pts[3],$pts[4], $pixtox, $pixtoy));
                         }
 
                         if ($pts[4]>$pts[2]) {
@@ -1084,7 +1102,7 @@ class DrawingScorePart implements ScorePart
                             $yt = $pts[2] + $amp;
 
                             //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                            $this->functionAnswers[] = fans_tan($pts[1], $pts[2], $xt, $yt, $pixtox, $pixtoy);
+                            $this->addFunctionAnswer(fn() => fans_tan($pts[1], $pts[2], $xt, $yt, $pixtox, $pixtoy));
 
                             $tans[] = array($pts[1], $pts[2], $xt, $yt);
                         }
@@ -1098,7 +1116,7 @@ class DrawingScorePart implements ScorePart
                 foreach ($dots as $k=>$pt) {
                     $dots[$k] = array_map('floatval', explode(',',$pt));
                     //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                    $this->functionAnswers[] = fans_dots($dots[$k][0], $dots[$k][1], $pixtox, $pixtoy);
+                    $this->addFunctionAnswer(fn() => fans_dots($dots[$k][0], $dots[$k][1], $pixtox, $pixtoy));
                 }
             }
             if ($odots=='') {
@@ -1108,7 +1126,7 @@ class DrawingScorePart implements ScorePart
                 foreach ($odots as $k=>$pt) {
                     $odots[$k] = array_map('floatval', explode(',',$pt));
                     //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                    $this->functionAnswers[] = fans_odots($odots[$k][0], $odots[$k][1], $pixtox, $pixtoy);
+                    $this->addFunctionAnswer(fn() => fans_odots($odots[$k][0], $odots[$k][1], $pixtox, $pixtoy));
                 }
             }
 
@@ -1785,7 +1803,7 @@ class DrawingScorePart implements ScorePart
                 foreach ($ineqlines as $k=>$val) {
                     $pts = array_map('floatval', explode(',',$val));
                     //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                    $this->functionAnswers[] = fans_ineqlines($pts[1],$pts[2],$pts[3],$pts[4],$pts[5],$pts[6],$pts[0], $pixtox, $pixtoy);
+                    $this->addFunctionAnswer(fn() => fans_ineqlines($pts[1],$pts[2],$pts[3],$pts[4],$pts[5],$pts[6],$pts[0], $pixtox, $pixtoy));
                     if($pts[0]<10.3){//linear
                         if ($pts[3]==$pts[1]) {
                             $slope = 10000;
@@ -1968,7 +1986,7 @@ class DrawingScorePart implements ScorePart
                     $maxp = array_map('floatval', explode(',', $lines[$k][count($lines[$k])-1]));
 
                     //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                    $this->functionAnswers[] = fans_line1d($minp[0], $maxp[0], $pixtox, $pixtoy);
+                    $this->addFunctionAnswer(fn() => fans_line1d($minp[0], $maxp[0], $pixtox, $pixtoy));
 
                     $lines[$k] = array(min($minp[0], $maxp[0]), max($minp[0], $maxp[0]));
                     if ($lines[$k][0] < 1) { $lines[$k][0] = 1; }
@@ -2009,7 +2027,7 @@ class DrawingScorePart implements ScorePart
                 foreach ($dots as $k=>$pt) {
                     $dots[$k] = explode(',',$pt);
                     //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                    $this->functionAnswers[] = fans_dots1d($dots[$k][0], $pixtox, $pixtoy);
+                    $this->addFunctionAnswer(fn() => fans_dots1d($dots[$k][0], $pixtox, $pixtoy));
                 }
                 //remove duplicate dots
                 for ($k=count($dots)-1;$k>=0;$k--) {
@@ -2033,7 +2051,7 @@ class DrawingScorePart implements ScorePart
                 foreach ($odots as $k=>$pt) {
                     $odots[$k] = explode(',',$pt);
                     //ADD TO ANSWER AS FUNCTION------------------------------------------------------------
-                    $this->functionAnswers[] = fans_odots1d($odots[$k][0], $pixtox, $pixtoy);
+                    $this->addFunctionAnswer(fn() => fans_odots1d($odots[$k][0], $pixtox, $pixtoy));
                 }
                 //remove duplicate odots, and dots below odots
                 for ($k=count($odots)-1;$k>=0;$k--) {
@@ -2175,7 +2193,7 @@ class DrawingScorePart implements ScorePart
                 $dots = explode('),(', substr($dots,1,strlen($dots)-2));
                 foreach ($dots as $k=>$pt) {
                     $dots[$k] = array_map('floatval', explode(',',$pt));
-                    $this->functionAnswers[] = fans_dots($dots[$k][0], $dots[$k][1], $pixtox, $pixtoy);
+                    $this->addFunctionAnswer(fn() => fans_dots($dots[$k][0], $dots[$k][1], $pixtox, $pixtoy));
                 }
             }
             if ($odots=='') {
@@ -2184,12 +2202,12 @@ class DrawingScorePart implements ScorePart
                 $odots = explode('),(', substr($odots,1,strlen($odots)-2));
                 foreach ($odots as $k=>$pt) {
                     $odots[$k] = array_map('floatval', explode(',',$pt));
-                    $this->functionAnswers[] = fans_odots($odots[$k][0], $odots[$k][1], $pixtox, $pixtoy);
+                    $this->addFunctionAnswer(fn() => fans_odots($odots[$k][0], $odots[$k][1], $pixtox, $pixtoy));
                 }
             }
             foreach ($lines as $line) {
                 if (!empty($line)) {
-                    $this->functionAnswers[] = fans_freehand_line($line, $pixtox, $pixtoy);
+                    $this->addFunctionAnswer(fn() => fans_freehand_line($line, $pixtox, $pixtoy));
                 }
             }
 

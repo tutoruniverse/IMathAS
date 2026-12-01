@@ -102,6 +102,41 @@ final class DrawFunctionDescriptionTest extends TestCase
         $this->assertEquals("line: y = 8", $result[0]);
     }
 
+// -------------------------------------------------------------------------
+    // Vertical elements: x does not change, so there is no slope to divide by.
+    // PHP 8 throws DivisionByZeroError here, and a draw part scored 0 because of it.
+    // -------------------------------------------------------------------------
+
+    public function testFansLinesVertical()
+    {
+        $result = fans_lines(3, 0, 3, 2, $this->pixtox, $this->pixtoy);
+        $this->assertEquals("line: x = 3", $result[0]);
+    }
+
+    public function testFansPolygonsVerticalSide()
+    {
+        $result = fans_polygons(1, 1, 1, 4, 'closedpolygon', $this->pixtox, $this->pixtoy);
+        $this->assertEquals("closed polygon: x = 1 from y = 1 -> 4. ", $result[0]);
+    }
+
+    public function testFansVecsVerticalRay()
+    {
+        $result = fans_vecs(2, 1, 2, 5, 'r', $this->pixtox, $this->pixtoy);
+        $this->assertEquals("ray: x = 2 from y = 1, ", $result[0]);
+    }
+
+    public function testFansVecsVerticalSegment()
+    {
+        $result = fans_vecs(2, 1, 2, 5, 'ls', $this->pixtox, $this->pixtoy);
+        $this->assertEquals("segment: x = 2 from y = 1 -> 5, ", $result[0]);
+    }
+
+    public function testFansVecsVerticalVector()
+    {
+        $result = fans_vecs(2, 5, 2, 1, 'v', $this->pixtox, $this->pixtoy);
+        $this->assertEquals("vector: x = 2 from y = 5 -> 1, ", $result[0]);
+    }
+
     // -------------------------------------------------------------------------
     // fans_vecs — types 5.2 (ray), 5.3 (segment), 5.4 (vector)
     // -------------------------------------------------------------------------

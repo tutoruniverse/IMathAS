@@ -98,15 +98,22 @@ function fans_polygons($mh, $mk, $mx, $my, $type, $pixtox, $pixtoy) {
     list($mh, $mk, $mx, $my) = clean_up(array($mh, $mk, $mx, $my));
     list(list($mh, $mx), list($mk, $my)) = change_to_math(array($mh, $mx), array($mk, $my), $pixtox, $pixtoy);
 
-    $ma = ($my - $mk) / ($mx - $mh);
-    $mb = $mk - ($ma * $mh);
-    $l_range = sprintf("x = %s -> %s. ", fmt($mh), fmt($mx));
     if($type == "closedpolygon"){
         $l_type = "closed polygon";
     }
     else {
         $l_type = "polygon";
     }
+
+    if ($mx == $mh) {
+        // vertical side: no slope, so describe it by its x and its y range
+        $ans = sprintf("%s: x = %s from y = %s -> %s. ", $l_type, fmt($mh), fmt($mk), fmt($my));
+        return array($ans);
+    }
+
+    $ma = ($my - $mk) / ($mx - $mh);
+    $mb = $mk - ($ma * $mh);
+    $l_range = sprintf("x = %s -> %s. ", fmt($mh), fmt($mx));
 
     $line_eq = fmt($ma) === '0' ? "y = " . fmt($mb) : "y = " . fmt_coeff($ma) . "x" . fmt_kterm($mb);
     $ans = "$l_type: $line_eq from $l_range";
@@ -131,6 +138,14 @@ function fans_vecs($mh, $mk, $mx, $my, $type, $pixtox, $pixtoy) {
         $v_type = "vector";
         $v_range = sprintf("x = %s -> %s, ", fmt($mh), fmt($mx));
     }
+
+    if ($mx == $mh) {
+        // vertical: no slope, so describe it by its x and its y range
+        $y_range = $type === 'r' ? fmt($mk) : sprintf("%s -> %s", fmt($mk), fmt($my));
+        $ans = sprintf("%s: x = %s from y = %s, ", $v_type, fmt($mh), $y_range);
+        return array($ans);
+    }
+
     $ma = ($my - $mk) / ($mx - $mh);
     $mb = $mk - ($ma * $mh);
 
@@ -452,6 +467,11 @@ function fans_lines ($mh, $mk, $mx, $my, $pixtox, $pixtoy) {
 
     list($mh, $mk, $mx, $my) = clean_up(array($mh, $mk, $mx, $my));
     list(list($mh, $mx), list($mk, $my)) = change_to_math(array($mh, $mx), array($mk, $my), $pixtox, $pixtoy);
+
+    if ($mx == $mh) {
+        // vertical line: no slope
+        return array("line: x = " . fmt($mh));
+    }
 
     $ma = ($my - $mk) / ($mx - $mh);
     $mb = $mk - ($ma * $mh);
